@@ -1,0 +1,162 @@
+{
+  "entities": {
+    "Enquiry": {
+      "title": "Customer Enquiry",
+      "description": "A simplified project enquiry submitted through the SVIR FABRICATION website.",
+      "type": "object",
+      "properties": {
+        "referenceId": {
+          "type": "string",
+          "description": "Unique reference ID matching the Firestore document ID.",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Customer name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "description": "Customer mobile number.",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^[+]?[0-9\\s\\-()]{10,20}$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional customer email address (empty string when omitted).",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "projectLocation": {
+          "type": "string",
+          "description": "Project area or city.",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "serviceRequired": {
+          "type": "string",
+          "description": "Selected fabrication or construction service.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "projectDescription": {
+          "type": "string",
+          "description": "Project details shared by the customer.",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "description": "Internal follow-up status managed by authorised admins.",
+          "enum": ["new", "contacted", "quoted", "closed"]
+        },
+        "emailDelivered": {
+          "type": "boolean",
+          "description": "Whether the backend successfully emailed svirfabrications@gmail.com."
+        },
+        "emailProvider": {
+          "type": "string",
+          "description": "Email notification provider used.",
+          "enum": ["resend", "formspree", "formsubmit", "none"]
+        },
+        "adminNotes": {
+          "type": "string",
+          "description": "Internal follow-up notes recorded by admins.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on last update."
+        }
+      },
+      "required": [
+        "referenceId",
+        "fullName",
+        "phone",
+        "email",
+        "projectLocation",
+        "serviceRequired",
+        "projectDescription",
+        "status",
+        "emailDelivered",
+        "emailProvider",
+        "adminNotes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectPhotoOverride": {
+      "title": "Project Photo Override",
+      "description": "Admin-managed image override for any of the 9 SVIR FABRICATION project cards.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "description": "Project identifier matching the document ID (project-01 through project-09).",
+          "pattern": "^project-0[1-9]$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Replacement https:// image URL, /projects/<file> path, or empty string.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "usePlaceholder": {
+          "type": "boolean",
+          "description": "When true, displays the SVIR FABRICATION branded logo placeholder."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the override was saved."
+        }
+      },
+      "required": ["projectId", "imageUrl", "usePlaceholder", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "Admin Member",
+      "description": "Server-managed marker document granting admin access.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Customer enquiries. Public write-only create; verified admin-only get, list, update, and delete."
+    },
+    "/projectOverrides/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectPhotoOverride" },
+      "description": "Non-PII replacement project photo links. Public read (bounded list); verified admin-only write."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Admin UID registry. Self-read only; never writable from clients."
+    }
+  }
+}

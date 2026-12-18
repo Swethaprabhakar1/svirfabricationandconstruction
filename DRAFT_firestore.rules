@@ -1,0 +1,168 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'swetha0932005@gmail.com'
+        || request.auth.token.email == 'svirfabrications@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin()
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidEnquiry(data) {
+      let requiredKeys = [
+        'referenceId',
+        'fullName',
+        'phone',
+        'email',
+        'projectLocation',
+        'serviceRequired',
+        'projectDescription',
+        'status',
+        'emailDelivered',
+        'emailProvider',
+        'adminNotes',
+        'createdAt',
+        'updatedAt'
+      ];
+
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(requiredKeys)
+        && data.referenceId is string
+        && data.referenceId.size() >= 6
+        && data.referenceId.size() <= 64
+        && data.referenceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.fullName is string
+        && data.fullName.size() >= 2
+        && data.fullName.size() <= 100
+        && data.phone is string
+        && data.phone.size() >= 10
+        && data.phone.size() <= 20
+        && data.phone.matches('^[+]?[0-9\\s\\-()]{10,20}$')
+        && data.email is string
+        && data.email.size() <= 160
+        && (data.email == '' || data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'))
+        && data.projectLocation is string
+        && data.projectLocation.size() >= 2
+        && data.projectLocation.size() <= 160
+        && data.serviceRequired is string
+        && data.serviceRequired.size() >= 2
+        && data.serviceRequired.size() <= 120
+        && data.projectDescription is string
+        && data.projectDescription.size() >= 10
+        && data.projectDescription.size() <= 2000
+        && data.status in ['new', 'contacted', 'quoted', 'closed']
+        && data.emailDelivered is bool
+        && data.emailProvider in ['resend', 'formspree', 'formsubmit', 'none']
+        && data.adminNotes is string
+        && data.adminNotes.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectOverride(data) {
+      let requiredKeys = ['projectId', 'imageUrl', 'usePlaceholder', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(requiredKeys)
+        && data.projectId is string
+        && data.projectId.size() == 10
+        && data.projectId.matches('^project-0[1-9]$')
+        && data.imageUrl is string
+        && data.imageUrl.size() <= 500
+        && (
+          data.imageUrl == ''
+          || data.imageUrl.matches('^https://[^\\s]+$')
+          || (
+            data.imageUrl.matches('^/projects/[a-zA-Z0-9._\\-]+$')
+            && !data.imageUrl.matches('.*\\.\\..*')
+          )
+        )
+        && data.usePlaceholder is bool
+        && data.updatedAt is timestamp;
+    }
+
+    match /enquiries/{enquiryId} {
+      allow get: if isVerifiedUser() && isValidId(enquiryId) && isAdmin();
+
+      allow list: if isVerifiedUser()
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && isAdmin();
+
+      allow create: if isValidId(enquiryId)
+        && isValidEnquiry(incoming())
+        && incoming().referenceId == enquiryId
+        && incoming().status == 'new'
+        && incoming().adminNotes == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidEnquiry(incoming())
+        && isVerifiedUser()
+        && isValidId(enquiryId)
+        && incoming().referenceId == existing().referenceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt'])
+        && (existing().status != 'closed' || isAdmin())
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(enquiryId) && isAdmin();
+    }
+
+    match /projectOverrides/{projectId} {
+      allow get: if isValidId(projectId) && projectId.matches('^project-0[1-9]$');
+
+      allow list: if request.query.limit != null && request.query.limit <= 20;
+
+      allow create, update: if isValidProjectOverride(incoming())
+        && isVerifiedUser()
+        && isValidId(projectId)
+        && incoming().projectId == projectId
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(projectId) && isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
